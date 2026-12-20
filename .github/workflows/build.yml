@@ -6,7 +6,13 @@ on:
 
 jobs:
   macos:
-    runs-on: macos-latest
+    # GitHub's macOS runners are sometimes out of capacity, so try several kinds.
+    # Each one builds the same universal (Apple Silicon + Intel) plugin; any successful job is enough.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15, macos-15-intel, macos-26]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -38,5 +44,5 @@ jobs:
           cd pkg && ditto -c -k --keepParent MidiSinger ../MidiSinger-macOS.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: MidiSinger-macOS
+          name: MidiSinger-macOS-${{ matrix.os }}
           path: MidiSinger-macOS.zip
