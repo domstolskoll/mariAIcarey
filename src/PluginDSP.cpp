@@ -129,8 +129,21 @@ struct LyricsData {
     int voiceIndex = -1;
     std::vector<int> segments;
     std::vector<int> work; // queue memory used by the running Synth
-    std::vector<int> syllableToWord;
+    // One entry per note the lyrics cover: the word it shows, and whether it is a
+    // tenuto note ("-" in the text) that holds the previous vowel instead of
+    // starting a new syllable.
+    std::vector<int> stepToWord;
+    std::vector<uint8_t> stepIsTenuto;
 };
+
+// A lyric token made only of '-' characters: each '-' holds the previous vowel for one more note.
+static int tenutoCount(const std::string& word)
+{
+    for (char c : word)
+        if (c != '-')
+            return 0;
+    return (int)word.size();
+}
 
 // --------------------------------------------------------------------------------------------------------------------
 
@@ -381,6 +394,8 @@ protected:
 
             for (; frame < until; ++frame)
             {
+                if (fHolding && fHoldCountdown > 0 && --fHoldCountdown == 0)
+                    fTargetAmp = 0.f; // long rest before the "-" note: hold the vowel silently
                 fAmp += ampCoef * (fTargetAmp - fAmp);
                 const float s = synth != nullptr ? (float)synth->process() * gain * fAmp : 0.f;
                 outL[frame] = s;
@@ -415,7 +430,7 @@ private:
 
             if (!legato)
             {
-                if (fActive != nullptr && fSyllable >= (int)fActive->syllableToWord.size())
+                if (fActive != nullptr && fStep >= (int)fActive->stepToWord.size())
                 {
                     // End of the lyrics: loop back to the start.
                     resetSynth(false);
@@ -423,11 +438,18 @@ private:
                         return;
                     synth = synthPtr();
                 }
-                synth->noteOn();
-                if (fActive != nullptr && fSyllable < (int)fActive->syllableToWord.size())
-                    fParams[kParamOutWord] = (float)fActive->syllableToWord[fSyllable];
-                ++fSyllable;
-                fParams[kParamOutSyllable] = (float)fSyllable;
+                const bool tenuto = fActive != nullptr && fStep < (int)fActive->stepIsTenuto.size()
+                                    && fActive->stepIsTenuto[fStep] != 0;
+                fHolding = false;
+                if (!tenuto)
+                {
+                    // A "-" note keeps singing the held vowel on the new pitch instead.
+                    synth->noteOn();
+                    if (fActive != nullptr && fStep < (int)fActive->stepToWord.size())
+                        fParams[kParamOutWord] = (float)fActive->stepToWord[fStep];
+                }
+                ++fStep;
+                fParams[kParamOutSyllable] = (float)fStep;
             }
             synth->setTargetFrequency(midiToHz(note));
         }
@@ -438,16 +460,34 @@ private:
             if (synth == nullptr)
                 return;
             if (fHeldCount == 0)
-                synth->noteOff();
+            {
+                if (nextStepIsTenuto())
+                {
+                    // The next note is "-": hold the vowel instead of ending the syllable.
+                    fHolding = true;
+                    fHoldCountdown = (uint32_t)(kTenutoGapSeconds * getSampleRate());
+                }
+                else
+                {
+                    synth->noteOff();
+                }
+            }
             else if (wasTop)
                 synth->setTargetFrequency(midiToHz(fHeld[fHeldCount - 1]));
         }
         else if (status == 0xB0 && (note == 120 || note == 123))
         {
             fHeldCount = 0;
+            fHolding = false;
             if (synth != nullptr)
                 synth->noteOff();
         }
+    }
+
+    bool nextStepIsTenuto() const
+    {
+        return fActive != nullptr && fStep < (int)fActive->stepIsTenuto.size()
+               && fActive->stepIsTenuto[fStep] != 0;
     }
 
     static float midiToHz(uint8_t note)
@@ -496,7 +536,8 @@ private:
     void resetSynth(bool clearHeld = true)
     {
         destroySynth();
-        fSyllable = 0;
+        fStep = 0;
+        fHolding = false;
         if (clearHeld)
             fHeldCount = 0;
         fParams[kParamOutSyllable] = 0.f;
@@ -517,7 +558,7 @@ private:
             work.data(), (int)work.size(), 0, (int)src.size());
         fSynthAlive = true;
 
-        fParams[kParamOutSyllableCount] = (float)fActive->syllableToWord.size();
+        fParams[kParamOutSyllableCount] = (float)fActive->stepToWord.size();
     }
 
     // ----------------------------------------------------------------------------------------------------------------
@@ -593,6 +634,20 @@ private:
         int wordIndex = 0;
         while (words >> word)
         {
+            if (const int holds = tenutoCount(word))
+            {
+                // Tenuto: only meaningful after a syllable to hold.
+                if (!data->stepToWord.empty())
+                    for (int i = 0; i < holds; ++i)
+                    {
+                        const int heldWord = data->stepToWord.back();
+                        data->stepToWord.push_back(heldWord);
+                        data->stepIsTenuto.push_back(1);
+                    }
+                ++wordIndex;
+                continue;
+            }
+
             std::vector<std::string> ph;
             try {
                 ph = fG2P->pronounce(word);
@@ -604,16 +659,20 @@ private:
                 phonemes.push_back(p);
                 if (std::find(oddvoices::g2p::k_vowels.begin(), oddvoices::g2p::k_vowels.end(), p)
                     != oddvoices::g2p::k_vowels.end())
-                    data->syllableToWord.push_back(wordIndex);
+                {
+                    data->stepToWord.push_back(wordIndex);
+                    data->stepIsTenuto.push_back(0);
+                }
             }
             ++wordIndex;
         }
 
-        if (data->syllableToWord.empty())
+        if (data->stepToWord.empty())
         {
             // Nothing singable: fall back to "la".
             phonemes = fG2P->pronounce("la");
-            data->syllableToWord.push_back(-1);
+            data->stepToWord.assign(1, -1);
+            data->stepIsTenuto.assign(1, 0);
         }
 
         data->voice = fVoice;
@@ -660,7 +719,10 @@ private:
 
     uint8_t fHeld[128];
     int fHeldCount = 0;
-    int fSyllable = 0;
+    int fStep = 0;                // next note's position in the lyrics
+    bool fHolding = false;        // vowel held across a gap, waiting for a "-" note
+    uint32_t fHoldCountdown = 0;  // samples of the gap that still sound before muting
+    static constexpr float kTenutoGapSeconds = 0.12f;
     float fAmp = 0.f;
     float fTargetAmp = 0.f;
 

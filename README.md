@@ -28,9 +28,10 @@ Ljudet kommer från [OddVoices](https://gitlab.com/oddvoices/oddvoices), en sån
 
 1. Skriv texten i textrutan och klicka **Använd texten** (eller klicka utanför rutan).
 2. Rita noter i Piano roll. Varje ny not sjunger nästa stavelse. Ord med flera stavelser delas upp automatiskt, så "singing" tar två noter.
-3. Låt två noter **överlappa** för att glida vidare på samma stavelse (melisma). Det går att stänga av.
-4. Texten börjar om från början när du trycker Play. När texten tar slut börjar den om.
-5. Ordet som sjungs just nu lyser gult i förhandsvisningen.
+3. Skriv ett fristående **`-`** i texten för att hålla kvar föregående vokal på nästa not, utan ny stavelse. `love - -` sjunger "love" över tre noter och glider mellan tonhöjderna. Är pausen före en `-`-not lång hålls vokalen tyst tills noten kommer.
+4. Låt två noter **överlappa** för att glida vidare på samma stavelse (melisma). Det går att stänga av.
+5. Texten börjar om från början när du trycker Play. När texten tar slut börjar den om.
+6. Ordet som sjungs just nu lyser gult i förhandsvisningen.
 
 ### Reglage
 
