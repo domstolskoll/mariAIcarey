@@ -1,0 +1,42 @@
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install git-lfs
+        run: brew install git-lfs
+      - name: Compile voices
+        run: ./scripts/fetch_voices.sh
+      - name: Build (universal: Apple Silicon + Intel)
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          cmake --build build -j3
+      - name: Ad-hoc sign bundles
+        run: |
+          for b in build/bin/*.vst3 build/bin/*.component build/bin/*.clap; do
+            [ -e "$b" ] && codesign --force --deep --sign - "$b"
+          done
+      - name: Package
+        run: |
+          mkdir -p pkg/MidiSinger/licenses
+          cp -R build/bin/MidiSinger.vst3 pkg/MidiSinger/
+          [ -e build/bin/MidiSinger.component ] && cp -R build/bin/MidiSinger.component pkg/MidiSinger/
+          cp README.md "pkg/MidiSinger/LÄS-MIG.md"
+          cp LICENSE pkg/MidiSinger/licenses/Apache-2.0.txt
+          cp third_party/oddvoices/VOICES_LICENSE pkg/MidiSinger/licenses/OddVoices-voices-CC0.txt
+          cp third_party/dpf/LICENSE pkg/MidiSinger/licenses/DPF-ISC.txt
+          grep '^;;;' resources/cmudict-0.7b > pkg/MidiSinger/licenses/CMUdict-BSD.txt
+          cd pkg && ditto -c -k --keepParent MidiSinger ../MidiSinger-macOS.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MidiSinger-macOS
+          path: MidiSinger-macOS.zip

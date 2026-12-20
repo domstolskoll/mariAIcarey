@@ -1,0 +1,1 @@
+Modified by Midi Singer: added Synth::getPitch() accessor in liboddvoices.hpp.
