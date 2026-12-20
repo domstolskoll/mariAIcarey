@@ -148,7 +148,7 @@ protected:
             checkbox(kParamResetOnPlay, "Börja om texten när uppspelningen startar");
 
             ImGui::Separator();
-            ImGui::TextWrapped("Tips: skriv egna uttal inom snedstreck, t.ex. /hEloU/ (X-SAMPA, utan mellanslag). Å, ä och ö ignoreras, så stava svenska ord fonetiskt. "
+            ImGui::TextWrapped("Tips: ett fristående - håller kvar vokalen på nästa not, t.ex. \"love - -\". Skriv egna uttal inom snedstreck, t.ex. /hEloU/ (X-SAMPA, utan mellanslag). Å, ä och ö ignoreras, så stava svenska ord fonetiskt. "
                                "Röster: OddVoices (CC0, public domain).");
         }
         ImGui::End();
