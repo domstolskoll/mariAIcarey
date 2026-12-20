@@ -16,7 +16,7 @@ jobs:
         run: brew install git-lfs
       - name: Compile voices
         run: ./scripts/fetch_voices.sh
-      - name: Build (universal: Apple Silicon + Intel)
+      - name: "Build (universal, Apple Silicon + Intel)"
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
           cmake --build build -j3
