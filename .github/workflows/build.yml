@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   macos:
     # GitHub's macOS runners are sometimes out of capacity, so try several kinds.
@@ -46,3 +49,12 @@ jobs:
         with:
           name: MidiSinger-macOS-${{ matrix.os }}
           path: MidiSinger-macOS.zip
+      - name: Publish as GitHub release "mac-latest"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view mac-latest >/dev/null 2>&1 || \
+            gh release create mac-latest --prerelease --target "$GITHUB_SHA" \
+              --title "Midi Singer för Mac (senaste bygget)" \
+              --notes "Universal VST3 + AU (Apple Silicon och Intel). Se LÄS-MIG.md i zip-filen för installation."
+          gh release upload mac-latest MidiSinger-macOS.zip --clobber
